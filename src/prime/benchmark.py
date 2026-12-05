@@ -58,20 +58,20 @@ def peak_mib() -> float:
     return peak / (2**20 if sys.platform == "darwin" else 2**10)
 
 
-def boundaries(first_day: date):
-    """UTC-границы семидневной недели."""
+def boundaries(first_day: date, days: int = 7):
+    """UTC-границы периода."""
     start_ts = datetime.combine(
         first_day,
         dt_time.min,
         tzinfo=timezone.utc,
     )
 
-    end_ts = start_ts + timedelta(days=7)
+    end_ts = start_ts + timedelta(days=days)
 
     return start_ts, end_ts
 
 
-def benchmark_postgres(first_day: date, repeats: int) -> None:
+def benchmark_postgres(first_day: date, repeats: int, days: int = 7) -> None:
     """Замер PostgreSQL в отдельном Python-процессе."""
     from sqlalchemy import create_engine, text
 
@@ -81,7 +81,7 @@ def benchmark_postgres(first_day: date, repeats: int) -> None:
     if not dsn:
         raise RuntimeError("В .env нет PRIME_DSN")
 
-    start_ts, end_ts = boundaries(first_day)
+    start_ts, end_ts = boundaries(first_day, days)
 
     engine = create_engine(dsn)
 
@@ -114,14 +114,14 @@ def benchmark_postgres(first_day: date, repeats: int) -> None:
     engine.dispose()
 
     print("База: PostgreSQL")
-    print("Период:", first_day, "—", first_day + timedelta(days=6))
+    print("Период:", first_day, "—", first_day + timedelta(days=days - 1))
     print("Строк получено:", len(rows))
     print("Повторы, мс:", [round(x, 2) for x in times])
     print("Медиана, мс:", round(statistics.median(times), 2))
     print("Пик памяти клиента, МиБ:", round(peak_mib(), 2))
 
 
-def benchmark_clickhouse(first_day: date, repeats: int) -> None:
+def benchmark_clickhouse(first_day: date, repeats: int, days: int = 7) -> None:
     """Замер ClickHouse в отдельном Python-процессе."""
     import clickhouse_connect
 
@@ -136,7 +136,7 @@ def benchmark_clickhouse(first_day: date, repeats: int) -> None:
     if not all([host, port, database, user, password]):
         raise RuntimeError("В .env не хватает настроек CH_*")
 
-    start_ts, end_ts = boundaries(first_day)
+    start_ts, end_ts = boundaries(first_day, days)
 
     client = clickhouse_connect.get_client(
         host=host,
@@ -175,7 +175,7 @@ def benchmark_clickhouse(first_day: date, repeats: int) -> None:
     client.close()
 
     print("База: ClickHouse")
-    print("Период:", first_day, "—", first_day + timedelta(days=6))
+    print("Период:", first_day, "—", first_day + timedelta(days=days - 1))
     print("Строк получено:", len(rows))
     print("Повторы, мс:", [round(x, 2) for x in times])
     print("Медиана, мс:", round(statistics.median(times), 2))
@@ -202,15 +202,19 @@ def main() -> None:
         default=3,
     )
 
+    parser.add_argument(
+        "--days",
+        type=int,
+        default=7,
+    )
+
     args = parser.parse_args()
 
     if args.database == "postgres":
-        benchmark_postgres(args.first_day, args.repeats)
+        benchmark_postgres(args.first_day, args.repeats, args.days)
     else:
-        benchmark_clickhouse(args.first_day, args.repeats)
+        benchmark_clickhouse(args.first_day, args.repeats, args.days)
 
 
 if __name__ == "__main__":
     main()
-
-    

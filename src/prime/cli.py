@@ -52,12 +52,15 @@ def run_report(variant: int) -> None:
         )
 
 
-def run_benchmark(variant: int, repeats: int) -> None:
+def run_benchmark(variant: int, repeats: int, days: int = 7) -> None:
     """Запустить замеры двух баз в отдельных процессах Python."""
     first_day, _ = variant_settings(variant)
 
     print(f"Вариант: {variant}")
-    print(f"Период: {first_day} — {first_day + timedelta(days=6)}")
+    print(
+        f"Период: {first_day} — "
+        f"{first_day + timedelta(days=days - 1)}"
+    )
     print()
 
     for database in ("postgres", "clickhouse"):
@@ -71,6 +74,8 @@ def run_benchmark(variant: int, repeats: int) -> None:
                 first_day.isoformat(),
                 "--repeats",
                 str(repeats),
+                "--days",
+                str(days),
             ],
             check=True,
         )
@@ -113,6 +118,12 @@ def main() -> None:
         default=3,
     )
 
+    benchmark_parser.add_argument(
+        "--days",
+        type=int,
+        default=7,
+    )
+
     args = parser.parse_args()
 
     if args.command == "report":
@@ -122,12 +133,11 @@ def main() -> None:
         run_benchmark(
             args.variant,
             args.repeats,
+            args.days,
         )
 
 
 if __name__ == "__main__":
     main()
-
-
 
     
